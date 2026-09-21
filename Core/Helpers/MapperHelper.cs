@@ -1,4 +1,5 @@
-﻿using AutoMapper;
+using AutoMapper;
+using TripleSix.Core.Entities;
 using TripleSix.Core.Types;
 
 namespace TripleSix.Core.Helpers
@@ -51,6 +52,87 @@ namespace TripleSix.Core.Helpers
 
             opts ??= _ => { };
             return mapper.Map(source, opts);
+        }
+
+        /// <summary>
+        /// Execute a mapping from the source object to a new destination object with FromEntity support if available.
+        /// </summary>
+        /// <typeparam name="TSource">Source type to map from.</typeparam>
+        /// <typeparam name="TDestination">Destination type to create.</typeparam>
+        /// <param name="mapper"><see cref="IMapper"/>.</param>
+        /// <param name="source">Source object to map from.</param>
+        /// <param name="serviceProvider">Service provider.</param>
+        /// <returns>Mapped destination object.</returns>
+        public static async Task<TDestination> MapData<TSource, TDestination>(
+            this IMapper mapper,
+            TSource source,
+            IServiceProvider serviceProvider)
+            where TDestination : class
+        {
+            if (source == null) return null!;
+
+            if (typeof(IEntity).IsAssignableFrom(typeof(TSource)))
+            {
+                var mapInterface = typeof(IMapFromEntityDto<>).MakeGenericType(typeof(TSource));
+                if (mapInterface.IsAssignableFrom(typeof(TDestination)))
+                {
+                    var mapMethod = mapInterface.GetMethod(nameof(IMapFromEntityDto<IEntity>.FromEntity));
+                    if (mapMethod != null)
+                    {
+                        var result = Activator.CreateInstance<TDestination>();
+                        var task = mapMethod.Invoke(result, [serviceProvider, source]) as Task;
+                        if (task != null)
+                        {
+                            await task;
+                            return result;
+                        }
+                    }
+                }
+            }
+
+            return mapper.MapData<TDestination>(source);
+        }
+
+        /// <summary>
+        /// Execute a mapping from the source enumerable to a new list of destination objects with FromEntity support if available.
+        /// </summary>
+        /// <typeparam name="TSource">Source type to map from.</typeparam>
+        /// <typeparam name="TDestination">Destination type to create.</typeparam>
+        /// <param name="mapper"><see cref="IMapper"/>.</param>
+        /// <param name="source">Source objects to map from.</param>
+        /// <param name="serviceProvider">Service provider.</param>
+        /// <returns>Mapped destination list.</returns>
+        public static async Task<List<TDestination>> MapData<TSource, TDestination>(
+            this IMapper mapper,
+            IEnumerable<TSource> source,
+            IServiceProvider serviceProvider)
+            where TDestination : class
+        {
+            if (source == null) return [];
+
+            if (typeof(IEntity).IsAssignableFrom(typeof(TSource)))
+            {
+                var mapInterface = typeof(IMapFromEntityDto<>).MakeGenericType(typeof(TSource));
+                if (mapInterface.IsAssignableFrom(typeof(TDestination)))
+                {
+                    var mapMethod = mapInterface.GetMethod(nameof(IMapFromEntityDto<IEntity>.FromEntity));
+                    if (mapMethod != null)
+                    {
+                        var items = new List<TDestination>();
+                        foreach (var entity in source)
+                        {
+                            var item = Activator.CreateInstance<TDestination>();
+                            var task = mapMethod.Invoke(item, [serviceProvider, entity]) as Task;
+                            if (task != null) await task;
+                            items.Add(item);
+                        }
+
+                        return items;
+                    }
+                }
+            }
+
+            return mapper.MapData<List<TDestination>>(source);
         }
 
         /// <summary>

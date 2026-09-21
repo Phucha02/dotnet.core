@@ -1,4 +1,4 @@
-﻿using TripleSix.Core.Entities;
+using TripleSix.Core.Entities;
 using TripleSix.Core.Types;
 
 namespace TripleSix.Core.Services
@@ -254,6 +254,24 @@ namespace TripleSix.Core.Services
         /// <param name="size">Kích thước trang.</param>
         /// <returns>Dữ liệu phân trang của entity.</returns>
         Task<IPaging<TResult>> GetPageByQueryModel<TResult>(IEntityQueryableDto<TEntity> model, int page = 1, int size = 10)
+            where TResult : class;
+
+        /// <summary>
+        /// Map entity sang DTO đích (tự động gọi FromEntity nếu DTO triển khai IMapFromEntityDto).
+        /// </summary>
+        /// <typeparam name="TResult">Kiểu DTO đích.</typeparam>
+        /// <param name="source">Dữ liệu entity nguồn.</param>
+        /// <returns>Đối tượng DTO kết quả.</returns>
+        Task<TResult> MapData<TResult>(TEntity source)
+            where TResult : class;
+
+        /// <summary>
+        /// Map danh sách entity sang danh sách DTO đích (tự động gọi FromEntity nếu DTO triển khai IMapFromEntityDto).
+        /// </summary>
+        /// <typeparam name="TResult">Kiểu DTO đích.</typeparam>
+        /// <param name="source">Danh sách entity nguồn.</param>
+        /// <returns>Danh sách DTO kết quả.</returns>
+        Task<List<TResult>> MapData<TResult>(IEnumerable<TEntity> source)
             where TResult : class;
     }
 }

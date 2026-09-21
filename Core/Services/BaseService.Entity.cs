@@ -1,4 +1,4 @@
-﻿#pragma warning disable SA1401 // Fields should be private
+#pragma warning disable SA1401 // Fields should be private
 
 using Microsoft.EntityFrameworkCore;
 using TripleSix.Core.DataContext;
@@ -48,15 +48,7 @@ namespace TripleSix.Core.Services
             where TResult : class
         {
             var createdEntity = await Create(entity);
-
-            var mapMethod = typeof(TResult).GetMethod(nameof(IMapFromEntityDto<TEntity>.FromEntity));
-            if (mapMethod == null) return Mapper.MapData<TResult>(createdEntity);
-
-            var result = Activator.CreateInstance<TResult>();
-            var task = mapMethod.Invoke(result, [ServiceProvider, createdEntity]) as Task;
-            await task!;
-
-            return result;
+            return await MapData<TEntity, TResult>(createdEntity);
         }
 
         /// <inheritdoc/>
@@ -74,15 +66,7 @@ namespace TripleSix.Core.Services
             where TResult : class
         {
             var entity = await CreateWithMapper(input, afterMap);
-
-            var mapMethod = typeof(TResult).GetMethod(nameof(IMapFromEntityDto<TEntity>.FromEntity));
-            if (mapMethod == null) return Mapper.MapData<TResult>(entity);
-
-            var result = Activator.CreateInstance<TResult>();
-            var task = mapMethod.Invoke(result, [ServiceProvider, entity]) as Task;
-            await task!;
-
-            return result;
+            return await MapData<TEntity, TResult>(entity);
         }
 
         /// <inheritdoc/>
@@ -104,15 +88,7 @@ namespace TripleSix.Core.Services
             where TResult : class
         {
             var updatedEntity = await Update(entity);
-
-            var mapMethod = typeof(TResult).GetMethod(nameof(IMapFromEntityDto<TEntity>.FromEntity));
-            if (mapMethod == null) return Mapper.MapData<TResult>(updatedEntity);
-
-            var result = Activator.CreateInstance<TResult>();
-            var task = mapMethod.Invoke(result, [ServiceProvider, updatedEntity]) as Task;
-            await task!;
-
-            return result;
+            return await MapData<TEntity, TResult>(updatedEntity);
         }
 
         /// <inheritdoc/>
@@ -132,15 +108,7 @@ namespace TripleSix.Core.Services
             where TResult : class
         {
             var updatedEntity = await UpdateWithMapper(entity, input, afterMap);
-
-            var mapMethod = typeof(TResult).GetMethod(nameof(IMapFromEntityDto<TEntity>.FromEntity));
-            if (mapMethod == null) return Mapper.MapData<TResult>(updatedEntity);
-
-            var result = Activator.CreateInstance<TResult>();
-            var task = mapMethod.Invoke(result, [ServiceProvider, updatedEntity]) as Task;
-            await task!;
-
-            return result;
+            return await MapData<TEntity, TResult>(updatedEntity);
         }
 
         /// <inheritdoc/>
@@ -199,14 +167,7 @@ namespace TripleSix.Core.Services
             var entity = await GetFirstOrDefault(query);
             if (entity == null) return null;
 
-            var mapMethod = typeof(TResult).GetMethod(nameof(IMapFromEntityDto<TEntity>.FromEntity));
-            if (mapMethod == null) return Mapper.MapData<TResult>(entity);
-
-            var result = Activator.CreateInstance<TResult>();
-            var task = mapMethod.Invoke(result, [ServiceProvider, entity]) as Task;
-            await task!;
-
-            return result;
+            return await MapData<TEntity, TResult>(entity);
         }
 
         /// <inheritdoc/>
@@ -264,21 +225,7 @@ namespace TripleSix.Core.Services
             where TResult : class
         {
             var entities = await GetList(query);
-
-            var mapMethod = typeof(TResult).GetMethod(nameof(IMapFromEntityDto<TEntity>.FromEntity));
-            if (mapMethod == null) return Mapper.MapData<List<TResult>>(entities);
-
-            var items = new List<TResult>();
-            foreach (var entity in entities)
-            {
-                var item = Activator.CreateInstance<TResult>();
-                var task = mapMethod.Invoke(item, [ServiceProvider, entity]) as Task;
-                await task!;
-
-                items.Add(item);
-            }
-
-            return items;
+            return await MapData<TEntity, TResult>(entities);
         }
 
         /// <inheritdoc/>
@@ -315,31 +262,10 @@ namespace TripleSix.Core.Services
             where TResult : class
         {
             var entityResult = await GetPage(query, page, size);
-
-            var mapMethod = typeof(TResult).GetMethod(nameof(IMapFromEntityDto<TEntity>.FromEntity));
-            if (mapMethod == null)
-            {
-                return new Paging<TResult>(page, size)
-                {
-                    Total = entityResult.Total,
-                    Items = Mapper.MapData<List<TResult>>(entityResult.Items),
-                };
-            }
-
-            var items = new List<TResult>();
-            foreach (var entity in entityResult.Items)
-            {
-                var item = Activator.CreateInstance<TResult>();
-                var task = mapMethod.Invoke(item, [ServiceProvider, entity]) as Task;
-                await task!;
-
-                items.Add(item);
-            }
-
             return new Paging<TResult>(page, size)
             {
                 Total = entityResult.Total,
-                Items = items,
+                Items = await MapData<TEntity, TResult>(entityResult.Items),
             };
         }
 
@@ -354,6 +280,20 @@ namespace TripleSix.Core.Services
             where TResult : class
         {
             return await GetPage<TResult>(await model.ToQueryable(Query, ServiceProvider), page, size);
+        }
+
+        /// <inheritdoc/>
+        public virtual Task<TResult> MapData<TResult>(TEntity source)
+            where TResult : class
+        {
+            return MapData<TEntity, TResult>(source);
+        }
+
+        /// <inheritdoc/>
+        public virtual Task<List<TResult>> MapData<TResult>(IEnumerable<TEntity> source)
+            where TResult : class
+        {
+            return MapData<TEntity, TResult>(source);
         }
 
         /// <summary>

@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using TripleSix.Core.DataContext;
 using TripleSix.Core.Entities;
 using TripleSix.Core.Helpers;
@@ -83,14 +83,7 @@ namespace TripleSix.Core.Services
             where TResult : class
         {
             var updatedEntity = await SoftDelete(entity);
-
-            var mapMethod = typeof(TResult).GetMethod(nameof(IMapFromEntityDto<TEntity>.FromEntity));
-            if (mapMethod == null) return Mapper.MapData<TResult>(updatedEntity);
-
-            var result = Activator.CreateInstance<TResult>();
-            var task = mapMethod.Invoke(result, [ServiceProvider, updatedEntity]) as Task;
-            await task!;
-            return result;
+            return await MapData<TEntity, TResult>(updatedEntity);
         }
 
         /// <inheritdoc/>
@@ -129,14 +122,7 @@ namespace TripleSix.Core.Services
             where TResult : class
         {
             var updatedEntity = await Restore(entity);
-
-            var mapMethod = typeof(TResult).GetMethod(nameof(IMapFromEntityDto<TEntity>.FromEntity));
-            if (mapMethod == null) return Mapper.MapData<TResult>(updatedEntity);
-
-            var result = Activator.CreateInstance<TResult>();
-            var task = mapMethod.Invoke(result, [ServiceProvider, updatedEntity]) as Task;
-            await task!;
-            return result;
+            return await MapData<TEntity, TResult>(updatedEntity);
         }
 
         /// <inheritdoc/>

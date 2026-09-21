@@ -1,4 +1,4 @@
-﻿using System.Linq.Expressions;
+using System.Linq.Expressions;
 using System.Reflection;
 using Autofac;
 using AutoMapper;
@@ -22,7 +22,8 @@ namespace TripleSix.Core.Mappers
         {
             var destinationTypes = assembly.GetExportedTypes()
                 .Where(x => !x.IsAbstract)
-                .Where(x => x.IsAssignableToGenericType(typeof(IMapFromEntityDto<>)));
+                .Where(x => x.IsAssignableToGenericType(typeof(IMapFromEntityDto<>)))
+                .Where(x => x.GetCustomAttribute<IgnoreMapFromEntityAttribute>() == null);
             foreach (var destinationType in destinationTypes)
             {
                 var sourceType = destinationType.GetGenericArguments(typeof(IMapFromEntityDto<>))[0];
@@ -64,7 +65,8 @@ namespace TripleSix.Core.Mappers
         {
             var sourceTypes = assembly.GetExportedTypes()
                 .Where(x => !x.IsAbstract)
-                .Where(x => x.IsAssignableToGenericType(typeof(IMapToEntityDto<>)));
+                .Where(x => x.IsAssignableToGenericType(typeof(IMapToEntityDto<>)))
+                .Where(x => x.GetCustomAttribute<IgnoreMapToEntityAttribute>() == null);
             foreach (var sourceType in sourceTypes)
             {
                 var destinationType = sourceType.GetGenericArguments(typeof(IMapToEntityDto<>))[0];
