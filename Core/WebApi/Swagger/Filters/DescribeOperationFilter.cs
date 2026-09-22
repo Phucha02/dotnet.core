@@ -62,60 +62,78 @@ namespace TripleSix.Core.WebApi
                 }
                 else
                 {
-                    var parameter = new OpenApiParameter();
-                    switch (parameterLocation)
+                    var location = parameterLocation switch
                     {
-                        case "Path":
-                            parameter.In = ParameterLocation.Path;
-                            break;
-                        case "Query":
-                            parameter.In = ParameterLocation.Query;
-                            break;
-                        case "Header":
-                            parameter.In = ParameterLocation.Header;
-                            break;
+                        "Path" => ParameterLocation.Path,
+                        "Header" => ParameterLocation.Header,
+                        _ => ParameterLocation.Query,
+                    };
+
+                    if (parameterDescription.ModelMetadata?.IsComplexType == true)
+                    {
+                        AddParametersFromComplexType(operation, context, parameterDescription.Type, location);
                     }
-
-                    var modelType = parameterDescription.ModelMetadata?.ContainerType;
-                    var propertyInfo = parameterDescription.PropertyInfo();
-                    var parameterInfo = (parameterDescription.ParameterDescriptor as ControllerParameterDescriptor)?.ParameterInfo;
-
-                    var customName = parameterDescription.BindingInfo?.BinderModelName
-                        ?? parameterDescription.ModelMetadata?.BinderModelName
-                        ?? propertyInfo?.GetCustomAttributes().OfType<IModelNameProvider>().FirstOrDefault(x => x.Name.IsNotNullOrEmpty())?.Name
-                        ?? propertyInfo?.GetCustomAttribute<JsonPropertyNameAttribute>()?.Name
-                        ?? propertyInfo?.GetCustomAttribute<Newtonsoft.Json.JsonPropertyAttribute>()?.PropertyName
-                        ?? parameterInfo?.GetCustomAttributes().OfType<IModelNameProvider>().FirstOrDefault(x => x.Name.IsNotNullOrEmpty())?.Name;
-
-                    parameter.Schema = context.SchemaGenerator.GenerateSchema(parameterDescription.Type, context.SchemaRepository);
-                    parameter.Name = customName.IsNotNullOrEmpty()
-                        ? customName
-                        : parameterDescription.Name.Split(".").Select(x => x.ToCamelCase()).ToString(".");
-                    parameter.Required = parameter.In == ParameterLocation.Path ||
-                            (propertyInfo?.GetCustomAttribute<RequiredAttribute>() != null && parameter.Schema.Default is OpenApiNull) ||
-                            (parameterInfo?.GetCustomAttribute<RequiredAttribute>() != null && parameter.Schema.Default is OpenApiNull);
-
-                    if (propertyInfo != null || parameterInfo != null)
+                    else
                     {
-                        var displayName = propertyInfo?.GetCustomAttribute<DisplayNameAttribute>()?.DisplayName.ToTitleCase()
-                            ?? parameterInfo?.GetCustomAttribute<DisplayNameAttribute>()?.DisplayName.ToTitleCase();
-                        if (displayName.IsNullOrEmpty() && modelType != null && modelType.IsAssignableToGenericType(typeof(IEntityQueryableDto<>)) && propertyInfo != null)
+                        var modelType = parameterDescription.ModelMetadata?.ContainerType;
+                        var propertyInfo = parameterDescription.PropertyInfo();
+                        var parameterInfo = (parameterDescription.ParameterDescriptor as ControllerParameterDescriptor)?.ParameterInfo;
+
+                        var propertyLocation = location;
+                        if (propertyInfo?.GetCustomAttribute<FromHeaderAttribute>() != null || parameterInfo?.GetCustomAttribute<FromHeaderAttribute>() != null)
+                            propertyLocation = ParameterLocation.Header;
+                        else if (propertyInfo?.GetCustomAttribute<FromQueryAttribute>() != null || parameterInfo?.GetCustomAttribute<FromQueryAttribute>() != null)
+                            propertyLocation = ParameterLocation.Query;
+                        else if (propertyInfo?.GetCustomAttribute<FromRouteAttribute>() != null || parameterInfo?.GetCustomAttribute<FromRouteAttribute>() != null)
+                            propertyLocation = ParameterLocation.Path;
+
+                        var customName = parameterDescription.BindingInfo?.BinderModelName
+                            ?? parameterDescription.ModelMetadata?.BinderModelName
+                            ?? propertyInfo?.GetCustomAttributes().OfType<IModelNameProvider>().FirstOrDefault(x => x.Name.IsNotNullOrEmpty())?.Name
+                            ?? propertyInfo?.GetCustomAttribute<JsonPropertyNameAttribute>()?.Name
+                            ?? propertyInfo?.GetCustomAttribute<Newtonsoft.Json.JsonPropertyAttribute>()?.PropertyName
+                            ?? parameterInfo?.GetCustomAttributes().OfType<IModelNameProvider>().FirstOrDefault(x => x.Name.IsNotNullOrEmpty())?.Name;
+
+                        var parameterName = customName.IsNotNullOrEmpty()
+                            ? customName
+                            : parameterDescription.Name.Split(".").Select(x => x.ToCamelCase()).ToString(".");
+
+                        if (operation.Parameters.Any(p => p.Name == parameterName && p.In == propertyLocation))
+                            continue;
+
+                        var parameter = new OpenApiParameter
                         {
-                            displayName = modelType.GetInterfaces()
-                                .FirstOrDefault(x => x.IsGenericType && x.GetGenericTypeDefinition() == typeof(IEntityQueryableDto<>))?
-                                .GenericTypeArguments[0].GetProperty(propertyInfo.Name)?
-                                .GetCustomAttribute<CommentAttribute>()?.Comment;
-                            if (displayName.IsNotNullOrEmpty()) displayName = "Lọc theo " + displayName;
+                            In = propertyLocation,
+                            Name = parameterName,
+                            Schema = context.SchemaGenerator.GenerateSchema(parameterDescription.Type, context.SchemaRepository),
+                        };
+
+                        parameter.Required = parameter.In == ParameterLocation.Path ||
+                                (propertyInfo?.GetCustomAttribute<RequiredAttribute>() != null && parameter.Schema.Default is OpenApiNull) ||
+                                (parameterInfo?.GetCustomAttribute<RequiredAttribute>() != null && parameter.Schema.Default is OpenApiNull);
+
+                        if (propertyInfo != null || parameterInfo != null)
+                        {
+                            var displayName = propertyInfo?.GetCustomAttribute<DisplayNameAttribute>()?.DisplayName.ToTitleCase()
+                                ?? parameterInfo?.GetCustomAttribute<DisplayNameAttribute>()?.DisplayName.ToTitleCase();
+                            if (displayName.IsNullOrEmpty() && modelType != null && modelType.IsAssignableToGenericType(typeof(IEntityQueryableDto<>)) && propertyInfo != null)
+                            {
+                                displayName = modelType.GetInterfaces()
+                                    .FirstOrDefault(x => x.IsGenericType && x.GetGenericTypeDefinition() == typeof(IEntityQueryableDto<>))?
+                                    .GenericTypeArguments[0].GetProperty(propertyInfo.Name)?
+                                    .GetCustomAttribute<CommentAttribute>()?.Comment;
+                                if (displayName.IsNotNullOrEmpty()) displayName = "Lọc theo " + displayName;
+                            }
+
+                            var description = propertyInfo?.GetCustomAttribute<DescriptionAttribute>()?.Description.ToTitleCase()
+                                ?? parameterInfo?.GetCustomAttribute<DescriptionAttribute>()?.Description.ToTitleCase();
+                            var docDesc = new[] { displayName, description }.Where(x => x.IsNotNullOrEmpty()).ToString("<br/>");
+                            if (docDesc.IsNotNullOrEmpty())
+                                parameter.Description = docDesc;
                         }
 
-                        var description = propertyInfo?.GetCustomAttribute<DescriptionAttribute>()?.Description.ToTitleCase()
-                            ?? parameterInfo?.GetCustomAttribute<DescriptionAttribute>()?.Description.ToTitleCase();
-                        var docDesc = new[] { displayName, description }.Where(x => x.IsNotNullOrEmpty()).ToString("<br/>");
-                        if (docDesc.IsNotNullOrEmpty())
-                            parameter.Description = docDesc;
+                        operation.Parameters.Add(parameter);
                     }
-
-                    operation.Parameters.Add(parameter);
                 }
             }
 
@@ -291,6 +309,80 @@ namespace TripleSix.Core.WebApi
             #endregion
 
             operation.OperationId = groupName + controllerDescriptor.ControllerName + controllerDescriptor.ActionName;
+        }
+
+        private static void AddParametersFromComplexType(
+            OpenApiOperation operation,
+            OperationFilterContext context,
+            Type type,
+            ParameterLocation location,
+            string? prefix = null)
+        {
+            var properties = type.GetProperties(BindingFlags.Public | BindingFlags.Instance);
+            foreach (var propertyInfo in properties)
+            {
+                if (propertyInfo.GetCustomAttribute<JsonIgnoreAttribute>(true) != null
+                    || propertyInfo.GetCustomAttribute<Newtonsoft.Json.JsonIgnoreAttribute>(true) != null
+                    || propertyInfo.GetCustomAttribute<SwaggerHideAttribute>(true) != null)
+                {
+                    continue;
+                }
+
+                var propertyType = propertyInfo.PropertyType;
+                if (propertyType.IsClass && propertyType != typeof(string) && !typeof(System.Collections.IEnumerable).IsAssignableFrom(propertyType))
+                {
+                    var nestedPrefix = prefix.IsNotNullOrEmpty() ? $"{prefix}.{propertyInfo.Name}" : propertyInfo.Name;
+                    AddParametersFromComplexType(operation, context, propertyType, location, nestedPrefix);
+                    continue;
+                }
+
+                var propertyLocation = location;
+                if (propertyInfo.GetCustomAttribute<FromHeaderAttribute>() != null)
+                    propertyLocation = ParameterLocation.Header;
+                else if (propertyInfo.GetCustomAttribute<FromQueryAttribute>() != null)
+                    propertyLocation = ParameterLocation.Query;
+                else if (propertyInfo.GetCustomAttribute<FromRouteAttribute>() != null)
+                    propertyLocation = ParameterLocation.Path;
+
+                var customName = propertyInfo.GetCustomAttributes().OfType<IModelNameProvider>().FirstOrDefault(x => x.Name.IsNotNullOrEmpty())?.Name
+                    ?? propertyInfo.GetCustomAttribute<JsonPropertyNameAttribute>()?.Name
+                    ?? propertyInfo.GetCustomAttribute<Newtonsoft.Json.JsonPropertyAttribute>()?.PropertyName;
+
+                var parameterName = customName.IsNotNullOrEmpty()
+                    ? customName
+                    : (prefix.IsNotNullOrEmpty() ? $"{prefix}.{propertyInfo.Name}" : propertyInfo.Name)
+                        .Split(".").Select(x => x.ToCamelCase()).ToString(".");
+
+                if (operation.Parameters.Any(p => p.Name == parameterName && p.In == propertyLocation))
+                    continue;
+
+                var parameter = new OpenApiParameter
+                {
+                    In = propertyLocation,
+                    Name = parameterName,
+                    Schema = context.SchemaGenerator.GenerateSchema(propertyType, context.SchemaRepository),
+                };
+
+                parameter.Required = propertyLocation == ParameterLocation.Path ||
+                    (propertyInfo.GetCustomAttribute<RequiredAttribute>() != null && parameter.Schema.Default is OpenApiNull);
+
+                var displayName = propertyInfo.GetCustomAttribute<DisplayNameAttribute>()?.DisplayName.ToTitleCase();
+                if (displayName.IsNullOrEmpty() && type.IsAssignableToGenericType(typeof(IEntityQueryableDto<>)))
+                {
+                    displayName = type.GetInterfaces()
+                        .FirstOrDefault(x => x.IsGenericType && x.GetGenericTypeDefinition() == typeof(IEntityQueryableDto<>))?
+                        .GenericTypeArguments[0].GetProperty(propertyInfo.Name)?
+                        .GetCustomAttribute<CommentAttribute>()?.Comment;
+                    if (displayName.IsNotNullOrEmpty()) displayName = "Lọc theo " + displayName;
+                }
+
+                var description = propertyInfo.GetCustomAttribute<DescriptionAttribute>()?.Description.ToTitleCase();
+                var docDesc = new[] { displayName, description }.Where(x => x.IsNotNullOrEmpty()).ToString("<br/>");
+                if (docDesc.IsNotNullOrEmpty())
+                    parameter.Description = docDesc;
+
+                operation.Parameters.Add(parameter);
+            }
         }
     }
 }
