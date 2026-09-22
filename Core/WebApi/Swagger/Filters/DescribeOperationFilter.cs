@@ -3,9 +3,11 @@
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using System.Reflection;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Controllers;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi.Any;
 using Microsoft.OpenApi.Models;
@@ -74,19 +76,30 @@ namespace TripleSix.Core.WebApi
                             break;
                     }
 
-                    var modelType = parameterDescription.ModelMetadata.ContainerType;
-                    if (modelType == null) continue;
-
+                    var modelType = parameterDescription.ModelMetadata?.ContainerType;
                     var propertyInfo = parameterDescription.PropertyInfo();
-                    parameter.Schema = context.SchemaGenerator.GenerateSchema(parameterDescription.Type, context.SchemaRepository);
-                    parameter.Name = parameterDescription.Name.Split(".").Select(x => x.ToCamelCase()).ToString(".");
-                    parameter.Required = parameter.In == ParameterLocation.Path ||
-                            (propertyInfo?.GetCustomAttribute<RequiredAttribute>() != null && parameter.Schema.Default is OpenApiNull);
+                    var parameterInfo = (parameterDescription.ParameterDescriptor as ControllerParameterDescriptor)?.ParameterInfo;
 
-                    if (propertyInfo != null)
+                    var customName = parameterDescription.BindingInfo?.BinderModelName
+                        ?? parameterDescription.ModelMetadata?.BinderModelName
+                        ?? propertyInfo?.GetCustomAttributes().OfType<IModelNameProvider>().FirstOrDefault(x => x.Name.IsNotNullOrEmpty())?.Name
+                        ?? propertyInfo?.GetCustomAttribute<JsonPropertyNameAttribute>()?.Name
+                        ?? propertyInfo?.GetCustomAttribute<Newtonsoft.Json.JsonPropertyAttribute>()?.PropertyName
+                        ?? parameterInfo?.GetCustomAttributes().OfType<IModelNameProvider>().FirstOrDefault(x => x.Name.IsNotNullOrEmpty())?.Name;
+
+                    parameter.Schema = context.SchemaGenerator.GenerateSchema(parameterDescription.Type, context.SchemaRepository);
+                    parameter.Name = customName.IsNotNullOrEmpty()
+                        ? customName
+                        : parameterDescription.Name.Split(".").Select(x => x.ToCamelCase()).ToString(".");
+                    parameter.Required = parameter.In == ParameterLocation.Path ||
+                            (propertyInfo?.GetCustomAttribute<RequiredAttribute>() != null && parameter.Schema.Default is OpenApiNull) ||
+                            (parameterInfo?.GetCustomAttribute<RequiredAttribute>() != null && parameter.Schema.Default is OpenApiNull);
+
+                    if (propertyInfo != null || parameterInfo != null)
                     {
-                        var displayName = propertyInfo.GetCustomAttribute<DisplayNameAttribute>()?.DisplayName.ToTitleCase();
-                        if (displayName.IsNullOrEmpty() && modelType.IsAssignableToGenericType(typeof(IEntityQueryableDto<>)))
+                        var displayName = propertyInfo?.GetCustomAttribute<DisplayNameAttribute>()?.DisplayName.ToTitleCase()
+                            ?? parameterInfo?.GetCustomAttribute<DisplayNameAttribute>()?.DisplayName.ToTitleCase();
+                        if (displayName.IsNullOrEmpty() && modelType != null && modelType.IsAssignableToGenericType(typeof(IEntityQueryableDto<>)) && propertyInfo != null)
                         {
                             displayName = modelType.GetInterfaces()
                                 .FirstOrDefault(x => x.IsGenericType && x.GetGenericTypeDefinition() == typeof(IEntityQueryableDto<>))?
@@ -95,7 +108,8 @@ namespace TripleSix.Core.WebApi
                             if (displayName.IsNotNullOrEmpty()) displayName = "Lọc theo " + displayName;
                         }
 
-                        var description = propertyInfo.GetCustomAttribute<DescriptionAttribute>()?.Description.ToTitleCase();
+                        var description = propertyInfo?.GetCustomAttribute<DescriptionAttribute>()?.Description.ToTitleCase()
+                            ?? parameterInfo?.GetCustomAttribute<DescriptionAttribute>()?.Description.ToTitleCase();
                         var docDesc = new[] { displayName, description }.Where(x => x.IsNotNullOrEmpty()).ToString("<br/>");
                         if (docDesc.IsNotNullOrEmpty())
                             parameter.Description = docDesc;

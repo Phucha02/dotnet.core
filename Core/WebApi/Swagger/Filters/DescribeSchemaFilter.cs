@@ -54,7 +54,9 @@ namespace TripleSix.Core.WebApi
             var properties = type.GetProperties();
             foreach (var property in properties)
             {
-                var propertyName = property.Name.ToCamelCase();
+                var customJsonName = property.GetCustomAttribute<JsonPropertyNameAttribute>()?.Name
+                    ?? property.GetCustomAttribute<Newtonsoft.Json.JsonPropertyAttribute>()?.PropertyName;
+                var propertyName = customJsonName.IsNotNullOrEmpty() ? customJsonName : property.Name.ToCamelCase();
                 if (property.GetCustomAttribute<JsonIgnoreAttribute>(true) != null
                     || property.GetCustomAttribute<Newtonsoft.Json.JsonIgnoreAttribute>(true) != null
                     || property.GetCustomAttribute<SwaggerHideAttribute>(true) != null)
@@ -91,8 +93,11 @@ namespace TripleSix.Core.WebApi
 
             if (propertyInfo.GetCustomAttribute<RequiredAttribute>() is not null)
             {
+                var customJsonName = propertyInfo.GetCustomAttribute<JsonPropertyNameAttribute>()?.Name
+                    ?? propertyInfo.GetCustomAttribute<Newtonsoft.Json.JsonPropertyAttribute>()?.PropertyName;
+                var propertyName = customJsonName.IsNotNullOrEmpty() ? customJsonName : propertyInfo.Name.ToCamelCase();
                 baseSchema.Required ??= new HashSet<string>();
-                baseSchema.Required.Add(propertyInfo.Name.ToCamelCase());
+                baseSchema.Required.Add(propertyName);
                 propertySchema.Default = null;
             }
 
