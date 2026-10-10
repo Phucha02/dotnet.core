@@ -25,6 +25,17 @@ namespace TripleSix.Core.Helpers
         }
 
         /// <summary>
+        /// Định dạng chuỗi.
+        /// </summary>
+        /// <param name="text">Chuỗi cần định dạng.</param>
+        /// <param name="args">Các đối số để định dạng.</param>
+        /// <returns>Chuỗi đã định dạng.</returns>
+        public static string Format(this string text, params object[] args)
+        {
+            return string.Format(text, args);
+        }
+
+        /// <summary>
         /// Kiểm tra chuỗi có null, rỗng hoặc chỉ toàn chứa khoảng trống.
         /// </summary>
         /// <param name="text">Chuỗi cần kiểm tra.</param>
