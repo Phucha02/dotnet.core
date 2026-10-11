@@ -138,11 +138,17 @@ namespace TripleSix.Core.DataContext
         Task<IDbContextTransaction> BeginTransactionAsync(IsolationLevel isolationLevel, CancellationToken cancellationToken = default);
 
         /// <summary>
-        /// Reloads the entity values from the database, overwriting any unsaved changes.
+        /// Reloads the entity values from the database if the entity has no pending changes.
         /// </summary>
         /// <remarks>
+        /// <para>
         /// Typically used after <see cref="AdvisoryLock"/> to make sure the latest data is being worked on.
+        /// </para>
+        /// <para>
+        /// Only entities in the <see cref="EntityState.Unchanged"/> state are reloaded; entities that are
+        /// added, modified, deleted or detached are left untouched so pending changes are not lost.
         /// If the entity no longer exists in the database, its state is set to <see cref="EntityState.Detached"/>.
+        /// </para>
         /// </remarks>
         /// <typeparam name="TEntity">The type of the entity.</typeparam>
         /// <param name="entity">The entity to reload.</param>

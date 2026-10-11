@@ -41,7 +41,6 @@ namespace TripleSix.Core.DataContext
         /// <inheritdoc/>
         public virtual async Task AdvisoryLock(Guid id, CancellationToken cancellationToken = default)
         {
-            // the lock is transaction-scoped: outside a transaction it is released immediately (PostgreSQL) or fails (SQL Server)
             if (Database.CurrentTransaction == null)
                 throw new InvalidOperationException($"{nameof(AdvisoryLock)} must be called inside a transaction.");
 
@@ -49,7 +48,6 @@ namespace TripleSix.Core.DataContext
 
             if (providerName.Contains("SqlServer", StringComparison.OrdinalIgnoreCase))
             {
-                // sp_getapplock returns < 0 when the lock cannot be acquired (timeout, deadlock, invalid parameters...)
                 var resource = id.ToString();
                 await Database.ExecuteSqlInterpolatedAsync(
                     $@"DECLARE @result int;
@@ -59,7 +57,6 @@ namespace TripleSix.Core.DataContext
             }
             else if (providerName.Contains("Npgsql", StringComparison.OrdinalIgnoreCase))
             {
-                // pg_advisory_xact_lock takes a bigint => fold the 128-bit Guid into 64 bits
                 var bytes = id.ToByteArray();
                 var key = BitConverter.ToInt64(bytes, 0) ^ BitConverter.ToInt64(bytes, 8);
                 await Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({key})", cancellationToken);
@@ -110,7 +107,9 @@ namespace TripleSix.Core.DataContext
         public virtual async Task Refresh<TEntity>(TEntity entity, CancellationToken cancellationToken = default)
             where TEntity : class
         {
-            await Entry(entity).ReloadAsync(cancellationToken);
+            var entry = Entry(entity);
+            if (entry.State == EntityState.Unchanged)
+                await entry.ReloadAsync(cancellationToken);
         }
 
         /// <inheritdoc/>
