@@ -59,6 +59,26 @@ namespace TripleSix.Core.DataContext
             where TEntity : class;
 
         /// <summary>
+        /// Acquires an exclusive advisory lock on a logical key, scoped to the current transaction.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// The lock is held until the current transaction is committed or rolled back, so this method must be called
+        /// inside a transaction (see <see cref="CurrentTransaction"/>).
+        /// If the lock is held by another transaction, the call waits until the lock is released.
+        /// </para>
+        /// <para>
+        /// Supports SQL Server (<c>sp_getapplock</c>) and PostgreSQL (<c>pg_advisory_xact_lock</c>).
+        /// </para>
+        /// </remarks>
+        /// <param name="id">The logical key to lock, usually the Id of the entity being synchronized.</param>
+        /// <param name="cancellationToken">A <see cref="CancellationToken" /> to observe while waiting for the task to complete.</param>
+        /// <returns>A task that represents the asynchronous operation.</returns>
+        /// <exception cref="InvalidOperationException">No transaction is in use.</exception>
+        /// <exception cref="NotSupportedException">The database provider does not support advisory locks.</exception>
+        Task AdvisoryLock(Guid id, CancellationToken cancellationToken = default);
+
+        /// <summary>
         ///     Starts a new transaction.
         /// </summary>
         /// <remarks>
@@ -116,6 +136,20 @@ namespace TripleSix.Core.DataContext
         /// </returns>
         /// <exception cref="OperationCanceledException">If the <see cref="CancellationToken" /> is canceled.</exception>
         Task<IDbContextTransaction> BeginTransactionAsync(IsolationLevel isolationLevel, CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Reloads the entity values from the database, overwriting any unsaved changes.
+        /// </summary>
+        /// <remarks>
+        /// Typically used after <see cref="AdvisoryLock"/> to make sure the latest data is being worked on.
+        /// If the entity no longer exists in the database, its state is set to <see cref="EntityState.Detached"/>.
+        /// </remarks>
+        /// <typeparam name="TEntity">The type of the entity.</typeparam>
+        /// <param name="entity">The entity to reload.</param>
+        /// <param name="cancellationToken">A <see cref="CancellationToken" /> to observe while waiting for the task to complete.</param>
+        /// <returns>A task that represents the asynchronous operation.</returns>
+        Task Refresh<TEntity>(TEntity entity, CancellationToken cancellationToken = default)
+            where TEntity : class;
 
         /// <summary>
         /// Saves all changes made in this context to the database.

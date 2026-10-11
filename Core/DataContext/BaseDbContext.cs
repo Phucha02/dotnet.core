@@ -39,6 +39,38 @@ namespace TripleSix.Core.DataContext
         public IDbContextTransaction? CurrentTransaction => Database.CurrentTransaction;
 
         /// <inheritdoc/>
+        public virtual async Task AdvisoryLock(Guid id, CancellationToken cancellationToken = default)
+        {
+            // the lock is transaction-scoped: outside a transaction it is released immediately (PostgreSQL) or fails (SQL Server)
+            if (Database.CurrentTransaction == null)
+                throw new InvalidOperationException($"{nameof(AdvisoryLock)} must be called inside a transaction.");
+
+            var providerName = Database.ProviderName ?? string.Empty;
+
+            if (providerName.Contains("SqlServer", StringComparison.OrdinalIgnoreCase))
+            {
+                // sp_getapplock returns < 0 when the lock cannot be acquired (timeout, deadlock, invalid parameters...)
+                var resource = id.ToString();
+                await Database.ExecuteSqlInterpolatedAsync(
+                    $@"DECLARE @result int;
+                    EXEC @result = sp_getapplock @Resource = {resource}, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = -1;
+                    IF @result < 0 THROW 50000, 'Cannot acquire advisory lock.', 1;",
+                    cancellationToken);
+            }
+            else if (providerName.Contains("Npgsql", StringComparison.OrdinalIgnoreCase))
+            {
+                // pg_advisory_xact_lock takes a bigint => fold the 128-bit Guid into 64 bits
+                var bytes = id.ToByteArray();
+                var key = BitConverter.ToInt64(bytes, 0) ^ BitConverter.ToInt64(bytes, 8);
+                await Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({key})", cancellationToken);
+            }
+            else
+            {
+                throw new NotSupportedException($"{nameof(AdvisoryLock)} does not support database provider '{providerName}'.");
+            }
+        }
+
+        /// <inheritdoc/>
         public IDbContextTransaction BeginTransaction()
         {
             return Database.BeginTransaction();
@@ -72,6 +104,13 @@ namespace TripleSix.Core.DataContext
         public async Task MigrateAsync(CancellationToken cancellationToken = default)
         {
             await Database.MigrateAsync(cancellationToken);
+        }
+
+        /// <inheritdoc/>
+        public virtual async Task Refresh<TEntity>(TEntity entity, CancellationToken cancellationToken = default)
+            where TEntity : class
+        {
+            await Entry(entity).ReloadAsync(cancellationToken);
         }
 
         /// <inheritdoc/>
