@@ -66,6 +66,8 @@ namespace TripleSix.Core.DataContext
         /// The lock is held until the current transaction is committed or rolled back, so this method must be called
         /// inside a transaction (see <see cref="CurrentTransaction"/>).
         /// If the lock is held by another transaction, the call waits until the lock is released.
+        /// On PostgreSQL, cancelling the wait puts the current transaction into an aborted state,
+        /// so it must be rolled back afterwards.
         /// </para>
         /// <para>
         /// Supports SQL Server (<c>sp_getapplock</c>) and PostgreSQL (<c>pg_advisory_xact_lock</c>).

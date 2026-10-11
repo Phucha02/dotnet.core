@@ -70,13 +70,6 @@ namespace TripleSix.Core.Hangfire
                     foreach (var transaction in transactions)
                         await transaction.CommitAsync();
                 }
-                catch
-                {
-                    foreach (var transaction in transactions)
-                        await transaction.RollbackAsync();
-
-                    throw;
-                }
                 finally
                 {
                     foreach (var transaction in transactions)

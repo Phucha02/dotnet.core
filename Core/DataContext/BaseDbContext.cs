@@ -68,25 +68,25 @@ namespace TripleSix.Core.DataContext
         }
 
         /// <inheritdoc/>
-        public IDbContextTransaction BeginTransaction()
+        public virtual IDbContextTransaction BeginTransaction()
         {
             return Database.BeginTransaction();
         }
 
         /// <inheritdoc/>
-        public IDbContextTransaction BeginTransaction(IsolationLevel isolationLevel)
+        public virtual IDbContextTransaction BeginTransaction(IsolationLevel isolationLevel)
         {
             return Database.BeginTransaction(isolationLevel);
         }
 
         /// <inheritdoc/>
-        public async Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken cancellationToken = default)
+        public virtual async Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken cancellationToken = default)
         {
             return await Database.BeginTransactionAsync(cancellationToken);
         }
 
         /// <inheritdoc/>
-        public async Task<IDbContextTransaction> BeginTransactionAsync(IsolationLevel isolationLevel, CancellationToken cancellationToken = default)
+        public virtual async Task<IDbContextTransaction> BeginTransactionAsync(IsolationLevel isolationLevel, CancellationToken cancellationToken = default)
         {
             return await Database.BeginTransactionAsync(isolationLevel, cancellationToken);
         }
