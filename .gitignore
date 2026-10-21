@@ -10,3 +10,4 @@ obj/
 *.csproj.user
 *.log
 /Core/deploy.bat
+.vscode/task-history.ndjson

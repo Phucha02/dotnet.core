@@ -1,5 +1,4 @@
-﻿
-namespace Sample.Application.Dto.Admins
+﻿namespace Sample.Application.Dto.Admins
 {
     public class AccountCreateAdminDto : BaseInputDto<Account>
     {

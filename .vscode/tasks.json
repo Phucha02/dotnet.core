@@ -14,6 +14,21 @@
         "kind": "build",
         "isDefault": true
       }
+    },
+    {
+      "label": "pack",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "pack",
+        "${workspaceFolder}/Core/Core.csproj",
+        "--configuration",
+        "Release",
+        "--output",
+        "${workspaceFolder}/dist"
+      ],
+      "problemMatcher": "$msCompile",
+      "group": "build"
     }
   ]
 }
