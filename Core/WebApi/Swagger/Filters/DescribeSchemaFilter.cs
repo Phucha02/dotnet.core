@@ -27,6 +27,10 @@ namespace TripleSix.Core.WebApi
             {
                 schema.Type = "integer";
                 schema.Format = "int32";
+
+                // Schema của property (bọc allOf) sẽ được mô tả khi enrich object cha, tránh lặp giá trị enum.
+                if (context.MemberInfo != null) return;
+
                 var values = Enum.GetValues(underlyingType).Cast<int>().Select(value =>
                 {
                     var name = Enum.GetName(underlyingType, value);

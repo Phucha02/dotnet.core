@@ -195,6 +195,7 @@ namespace TripleSix.Core.WebApi
                 options.SwaggerGeneratorOptions.DescribeAllParametersInCamelCase = true;
                 options.CustomSchemaIds(x => x.FullName);
                 options.EnableAnnotations();
+                options.UseAllOfToExtendReferenceSchemas();
                 options.OrderActionsBy(apiDesc =>
                 {
                     var summary = apiDesc.ActionDescriptor.EndpointMetadata.OfType<Swashbuckle.AspNetCore.Annotations.SwaggerOperationAttribute>().FirstOrDefault()?.Summary
