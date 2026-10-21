@@ -5,6 +5,7 @@ using AutoMapper;
 using Hangfire;
 using Hangfire.Dashboard.Management.v2;
 using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
 using Sample.Domain.DataContext;
 using TripleSix.Core.Appsettings;
 using TripleSix.Core.Mappers;
@@ -64,11 +65,14 @@ namespace Sample.WebApi
             services.AddSwagger(configuration);
             services.AddMvcServices(WebApiAssembly);
             services.AddAuthentication().AddJwtAccessToken(configuration, GetSigningKey);
-            services.AddHangfireWorker(configuration, (options, setting) =>
-            {
-                options.UseSqlServerStorage(setting.ConnectionString);
-                options.UseManagementPages(WebApiAssembly);
-            });
+            services.AddHangfireWorker(
+                configuration,
+                (options, setting) =>
+                {
+                    options.UseSqlServerStorage(setting.ConnectionString);
+                    options.UseManagementPages(WebApiAssembly);
+                },
+                (database, setting) => database.UseSqlServer(setting.ConnectionString));
         }
 
         private static void ConfigureApp(this WebApplication app, IConfiguration configuration)

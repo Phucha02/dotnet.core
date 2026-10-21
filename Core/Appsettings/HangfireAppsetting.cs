@@ -43,6 +43,11 @@ namespace TripleSix.Core.Appsettings
         public bool StartupWorker { get; set; } = true;
 
         /// <summary>
+        /// Tự động tạo database nếu chưa tồn tại khi ứng dụng chạy (mặc định là true).
+        /// </summary>
+        public bool AutoCreateDatabase { get; set; } = true;
+
+        /// <summary>
         /// Database connection string.
         /// </summary>
         public string ConnectionString { get; set; }

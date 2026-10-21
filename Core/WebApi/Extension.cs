@@ -9,6 +9,9 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ApplicationParts;
 using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -245,11 +248,37 @@ namespace TripleSix.Core.WebApi
         /// <param name="services"><see cref="IServiceCollection"/>.</param>
         /// <param name="setting"><see cref="HangfireAppsetting"/>.</param>
         /// <param name="setup">Hàm cấu hình hangfire.</param>
+        /// <param name="setupDatabase">Hàm chọn EF Core provider để tự tạo database khi chưa tồn tại (bỏ qua nếu null hoặc AutoCreateDatabase = false).</param>
         /// <returns><see cref="IServiceCollection"/>.</returns>
-        public static IServiceCollection AddHangfireWorker(this IServiceCollection services, HangfireAppsetting setting, Action<IGlobalConfiguration, HangfireAppsetting> setup)
+        public static IServiceCollection AddHangfireWorker(
+            this IServiceCollection services,
+            HangfireAppsetting setting,
+            Action<IGlobalConfiguration, HangfireAppsetting> setup,
+            Action<DbContextOptionsBuilder, HangfireAppsetting>? setupDatabase = null)
         {
             services.AddHangfire(options =>
             {
+                // storage của hangfire chỉ tạo schema, không tự tạo database
+                if (setupDatabase != null && setting.AutoCreateDatabase)
+                {
+                    var databaseOptions = new DbContextOptionsBuilder();
+                    setupDatabase(databaseOptions, setting);
+
+                    using var context = new DbContext(databaseOptions.Options);
+                    var creator = context.GetService<IRelationalDatabaseCreator>();
+                    if (!creator.Exists())
+                    {
+                        try
+                        {
+                            creator.Create();
+                        }
+                        catch when (creator.Exists())
+                        {
+                            // instance khác đã tạo database cùng lúc
+                        }
+                    }
+                }
+
                 options.SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
                     .UseRecommendedSerializerSettings()
                     .UseSimpleAssemblyNameTypeSerializer()
@@ -268,10 +297,15 @@ namespace TripleSix.Core.WebApi
         /// <param name="services"><see cref="IServiceCollection"/>.</param>
         /// <param name="configuration"><see cref="IConfiguration"/>.</param>
         /// <param name="setup">Hàm cấu hình hangfire.</param>
+        /// <param name="setupDatabase">Hàm chọn EF Core provider để tự tạo database khi chưa tồn tại (bỏ qua nếu null hoặc AutoCreateDatabase = false).</param>
         /// <returns><see cref="IServiceCollection"/>.</returns>
-        public static IServiceCollection AddHangfireWorker(this IServiceCollection services, IConfiguration configuration, Action<IGlobalConfiguration, HangfireAppsetting> setup)
+        public static IServiceCollection AddHangfireWorker(
+            this IServiceCollection services,
+            IConfiguration configuration,
+            Action<IGlobalConfiguration, HangfireAppsetting> setup,
+            Action<DbContextOptionsBuilder, HangfireAppsetting>? setupDatabase = null)
         {
-            return AddHangfireWorker(services, new HangfireAppsetting(configuration), setup);
+            return AddHangfireWorker(services, new HangfireAppsetting(configuration), setup, setupDatabase);
         }
 
         /// <summary>
