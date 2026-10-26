@@ -1,4 +1,5 @@
-﻿using System.ComponentModel;
+﻿using System.Collections.Concurrent;
+using System.ComponentModel;
 using Autofac;
 using FluentValidation;
 using FluentValidation.Results;
@@ -13,8 +14,10 @@ namespace TripleSix.Core.Types
     /// </summary>
     public abstract class BaseDto : IDto
     {
+        // Validator chỉ đọc sau khi dựng nên dùng chung theo kiểu DTO, tránh quét assembly + dựng lại rule mỗi request.
+        private static readonly ConcurrentDictionary<Type, IValidator?> _defaultValidators = new();
+
         private readonly HashSet<string> _propertyTracking = new();
-        private IValidator? _defaultValidator = null;
 
         /// <inheritdoc/>
         public event PropertyChangedEventHandler? PropertyChanged;
@@ -87,10 +90,20 @@ namespace TripleSix.Core.Types
         /// <returns><see cref="IValidator"/>.</returns>
         internal IValidator? GetDefaultValidator()
         {
-            if (_defaultValidator != null)
-                return _defaultValidator;
+            return _defaultValidators.GetOrAdd(GetType(), CreateDefaultValidator);
+        }
 
-            var dtoType = GetType();
+        /// <summary>
+        /// Hàm kiểm tra và xử lý dữ liệu DTO.
+        /// </summary>
+        /// <param name="validationResult"><see cref="ValidationResult"/>.</param>
+        /// <param name="httpContext"><see cref="HttpContext"/>.</param>
+        protected virtual void OnValidate(ref ValidationResult validationResult, HttpContext? httpContext)
+        {
+        }
+
+        private static IValidator? CreateDefaultValidator(Type dtoType)
+        {
             var validatorTypes = dtoType.Assembly
                 .GetExportedTypes()
                 .Where(x => !x.IsAbstract)
@@ -105,18 +118,7 @@ namespace TripleSix.Core.Types
                 ? typeof(BaseValidator<>).MakeGenericType(dtoType)
                 : validatorTypes.First();
 
-            var validator = Activator.CreateInstance(validatorType) as IValidator;
-            _defaultValidator = validator;
-            return validator;
-        }
-
-        /// <summary>
-        /// Hàm kiểm tra và xử lý dữ liệu DTO.
-        /// </summary>
-        /// <param name="validationResult"><see cref="ValidationResult"/>.</param>
-        /// <param name="httpContext"><see cref="HttpContext"/>.</param>
-        protected virtual void OnValidate(ref ValidationResult validationResult, HttpContext? httpContext)
-        {
+            return Activator.CreateInstance(validatorType) as IValidator;
         }
     }
 }

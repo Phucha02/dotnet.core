@@ -25,6 +25,10 @@ namespace TripleSix.Core.AutofacModules
     /// </summary>
     public static class Extension
     {
+        // Khóa metadata Autofac.Extras.DynamicProxy (7.1.0) dùng cho interceptor khai báo bằng [Intercept].
+        // Có khóa này thì thư viện không đọc lại attribute mỗi lần tạo service; khóa đổi tên thì chỉ quay về cách cũ.
+        private const string AttributeInterceptorsMetadataKey = "Autofac.Extras.DynamicProxy.RegistrationExtensions.AttributeInterceptorsPropertyName";
+
         /// <summary>
         /// Đăng ký các auto injection dưới dạng InstancePerLifetimeScope.
         /// </summary>
@@ -39,7 +43,7 @@ namespace TripleSix.Core.AutofacModules
                 .PublicOnly()
                 .Where(x => !x.IsAbstract)
                 .Where(x => x.IsAssignableTo<IAutoInjection>())
-                .PropertiesAutowired(PropertyWiringOptions.AllowCircularDependencies)
+                .PropertiesAutowired(CachedPropertySelector.Instance, allowCircularDependencies: true)
                 .InstancePerLifetimeScope()
                 .AsImplementedInterfaces();
         }
@@ -95,7 +99,7 @@ namespace TripleSix.Core.AutofacModules
                 .PublicOnly()
                 .Where(x => !x.IsAbstract)
                 .Where(x => x.IsAssignableTo<BaseMapper>())
-                .PropertiesAutowired(PropertyWiringOptions.AllowCircularDependencies)
+                .PropertiesAutowired(CachedPropertySelector.Instance, allowCircularDependencies: true)
                 .SingleInstance()
                 .AsSelf();
 
@@ -103,7 +107,7 @@ namespace TripleSix.Core.AutofacModules
                 .PublicOnly()
                 .Where(x => !x.IsAbstract)
                 .Where(x => x.IsAssignableToGenericType(typeof(IMappingAction<,>)))
-                .PropertiesAutowired(PropertyWiringOptions.AllowCircularDependencies)
+                .PropertiesAutowired(CachedPropertySelector.Instance, allowCircularDependencies: true)
                 .InstancePerLifetimeScope()
                 .AsSelf();
 
@@ -142,7 +146,7 @@ namespace TripleSix.Core.AutofacModules
                 .PublicOnly()
                 .Where(x => !x.IsAbstract)
                 .Where(x => x.IsAssignableTo<IRepository>())
-                .PropertiesAutowired(PropertyWiringOptions.AllowCircularDependencies)
+                .PropertiesAutowired(CachedPropertySelector.Instance, allowCircularDependencies: true)
                 .InstancePerLifetimeScope()
                 .AsImplementedInterfaces();
         }
@@ -164,9 +168,10 @@ namespace TripleSix.Core.AutofacModules
                 .PublicOnly()
                 .Where(x => !x.IsAbstract)
                 .Where(x => x.IsAssignableTo<IService>())
-                .PropertiesAutowired(PropertyWiringOptions.AllowCircularDependencies)
+                .PropertiesAutowired(CachedPropertySelector.Instance, allowCircularDependencies: true)
                 .EnableInterfaceInterceptors()
                 .InterceptedBy(typeof(ServiceInterceptor))
+                .WithMetadata(AttributeInterceptorsMetadataKey, t => GetAttributeInterceptorServices(t))
                 .InstancePerLifetimeScope()
                 .AsImplementedInterfaces();
         }
@@ -182,7 +187,7 @@ namespace TripleSix.Core.AutofacModules
             where TDbContext : notnull, BaseDbContext
         {
             return builder.RegisterType<TDbContext>()
-                .PropertiesAutowired(PropertyWiringOptions.AllowCircularDependencies)
+                .PropertiesAutowired(CachedPropertySelector.Instance, allowCircularDependencies: true)
                 .InstancePerLifetimeScope()
                 .AsImplementedInterfaces();
         }
@@ -200,12 +205,12 @@ namespace TripleSix.Core.AutofacModules
             builder.RegisterAssemblyOpenGenericTypes(assembly)
                 .Where(x => !x.IsAbstract)
                 .Where(x => x.IsAssignableToGenericType(typeof(IControllerEndpoint<,>)))
-                .PropertiesAutowired(PropertyWiringOptions.AllowCircularDependencies);
+                .PropertiesAutowired(CachedPropertySelector.Instance, allowCircularDependencies: true);
             return builder.RegisterAssemblyTypes(assembly)
                 .PublicOnly()
                 .Where(x => !x.IsAbstract)
                 .Where(x => x.IsAssignableTo<BaseController>())
-                .PropertiesAutowired(PropertyWiringOptions.AllowCircularDependencies)
+                .PropertiesAutowired(CachedPropertySelector.Instance, allowCircularDependencies: true)
                 .InstancePerLifetimeScope();
         }
 
@@ -217,7 +222,7 @@ namespace TripleSix.Core.AutofacModules
             this ContainerBuilder builder)
         {
             builder.Register(c => new HangfireExternalCaller())
-                .PropertiesAutowired(PropertyWiringOptions.AllowCircularDependencies)
+                .PropertiesAutowired(CachedPropertySelector.Instance, allowCircularDependencies: true)
                 .InstancePerLifetimeScope();
         }
 
@@ -240,7 +245,7 @@ namespace TripleSix.Core.AutofacModules
                 .PublicOnly()
                 .Where(x => !x.IsAbstract)
                 .Where(x => x.IsAssignableTo<HangfireBaseStartup>())
-                .PropertiesAutowired(PropertyWiringOptions.AllowCircularDependencies)
+                .PropertiesAutowired(CachedPropertySelector.Instance, allowCircularDependencies: true)
                 .InstancePerLifetimeScope()
                 .As<HangfireBaseStartup>();
         }
@@ -259,9 +264,25 @@ namespace TripleSix.Core.AutofacModules
                 .PublicOnly()
                 .Where(x => !x.IsAbstract)
                 .Where(x => x.IsAssignableTo<BaseDataInitializer>())
-                .PropertiesAutowired(PropertyWiringOptions.AllowCircularDependencies)
+                .PropertiesAutowired(CachedPropertySelector.Instance, allowCircularDependencies: true)
                 .InstancePerLifetimeScope()
                 .AsSelf();
+        }
+
+        /// <summary>
+        /// Lấy interceptor khai báo bằng [Intercept] trên class và các interface, cùng thứ tự Autofac.Extras.DynamicProxy.
+        /// </summary>
+        /// <param name="implType">Kiểu service.</param>
+        /// <returns>Danh sách interceptor service.</returns>
+        private static object GetAttributeInterceptorServices(Type implType)
+        {
+            if (!implType.IsClass) return Array.Empty<Service>();
+
+            return implType.GetCustomAttributes(typeof(InterceptAttribute), inherit: true)
+                .Concat(implType.GetInterfaces().SelectMany(i => i.GetCustomAttributes(typeof(InterceptAttribute), inherit: true)))
+                .Cast<InterceptAttribute>()
+                .Select(x => x.InterceptorService)
+                .ToArray();
         }
     }
 }
